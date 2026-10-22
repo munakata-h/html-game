@@ -290,8 +290,8 @@
             }
         });
 
-        // 初期実行
-        window.onload = () => {
+// 初期実行
+window.onload = () => {
     document.getElementById("api-key-btn").onclick = () => {
         const input = document.getElementById("api-key-input").value.trim();
 
@@ -303,10 +303,10 @@
 
         API_KEY = input;
 
-        // 入力画面を閉じる
+        // APIキー入力画面を閉じる
         document.getElementById("api-key-screen").style.display = "none";
 
-        // スコアを０からリセット
+        // スコアを0にリセット
         localStorage.setItem("gameScore", "0");
         localStorage.setItem("game_score", "0");
 
@@ -314,12 +314,7 @@
         proceedWorkflow();
     };
 };
-
-            // スコアを毎回０からリセット
-            localStorage.setItem("gameScore", "0");
-            localStorage.setItem("game_score", "0");
-            proceedWorkflow();
-        };
+        
     </script>
 </body>
 </html>

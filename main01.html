@@ -84,6 +84,31 @@
 </head>
 <body>
 
+<div id="api-key-screen" style="
+    position: fixed;
+    inset: 0;
+    background: #f0f0f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+">
+    <h2>Gemini APIキーの設定</h2>
+    <p>APIキーを入力してください。</p>
+
+    <input type="password" id="api-key-input"
+        placeholder="Gemini APIキー"
+        style="width: 400px; padding: 12px; font-size: 16px;">
+
+    <button id="api-key-btn"
+        style="margin-top: 20px; padding: 12px 30px; cursor: pointer;">
+        ゲーム開始
+    </button>
+
+    <p id="api-key-error" style="color: red;"></p>
+</div>
+    
     <div id="game-container">
         <iframe id="game-frame" src="about:blank"></iframe>
     </div>
@@ -93,7 +118,7 @@
         // ==========================================
         // APIキー設定
         // ==========================================
-        const API_KEY = "AI";
+        let API_KEY = "";
 
         // ステージ設定
         const STAGES = [
@@ -267,10 +292,29 @@
 
         // 初期実行
         window.onload = () => {
-            if (API_KEY === "ここにあなたのGemini_APIキーを貼り付け") {
-                alert("index.html のソースコード内にある API_KEY を設定してください。");
-                return;
-            }
+    document.getElementById("api-key-btn").onclick = () => {
+        const input = document.getElementById("api-key-input").value.trim();
+
+        if (input === "") {
+            document.getElementById("api-key-error").innerText =
+                "APIキーを入力してください。";
+            return;
+        }
+
+        API_KEY = input;
+
+        // 入力画面を閉じる
+        document.getElementById("api-key-screen").style.display = "none";
+
+        // スコアを０からリセット
+        localStorage.setItem("gameScore", "0");
+        localStorage.setItem("game_score", "0");
+
+        // ゲーム開始
+        proceedWorkflow();
+    };
+};
+
             // スコアを毎回０からリセット
             localStorage.setItem("gameScore", "0");
             localStorage.setItem("game_score", "0");

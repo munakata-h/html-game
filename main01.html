@@ -291,28 +291,24 @@
         });
 
 // 初期実行
-window.onload = () => {
-    document.getElementById("api-key-btn").onclick = () => {
-        const input = document.getElementById("api-key-input").value.trim();
+// APIキー入力ボタンの設定
+document.getElementById("api-key-btn").onclick = () => {
+    const input = document.getElementById("api-key-input").value.trim();
 
-        if (input === "") {
-            document.getElementById("api-key-error").innerText =
-                "APIキーを入力してください。";
-            return;
-        }
+    if (input === "") {
+        document.getElementById("api-key-error").innerText =
+            "APIキーを入力してください。";
+        return;
+    }
 
-        API_KEY = input;
+    API_KEY = input;
 
-        // APIキー入力画面を閉じる
-        document.getElementById("api-key-screen").style.display = "none";
+    document.getElementById("api-key-screen").style.display = "none";
 
-        // スコアを0にリセット
-        localStorage.setItem("gameScore", "0");
-        localStorage.setItem("game_score", "0");
+    localStorage.setItem("gameScore", "0");
+    localStorage.setItem("game_score", "0");
 
-        // ゲーム開始
-        proceedWorkflow();
-    };
+    proceedWorkflow();
 };
         
     </script>

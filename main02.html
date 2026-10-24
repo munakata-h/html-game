@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ゲームランチャー & AI実況ナビゲーター</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overscroll-behavior: none;
+        }
+        body {
+            font-family: 'Meiryo', 'Hiragino Kaku Gothic ProN', sans-serif;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* 縦持ちのときはゲームを上に寄せ、下にコントローラーを置く */
+        body.portrait { justify-content: flex-start; }
+
+        /* ゲーム画面（1200x800 固定サイズを JS で拡大縮小する） */
+        #game-wrapper {
+            position: relative;
+            flex: none;
+            overflow: hidden;
+        }
+        #game-container {
+            width: 1200px;
+            height: 800px;
+            border: 2px solid #ccc;
+            background-color: #fff;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            transform-origin: top left;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        #rotate-hint {
+            display: none;
+            margin-top: 8px;
+            font-size: 13px;
+            color: #666;
+            text-align: center;
+        }
+        body.portrait.touch #rotate-hint { display: block; }
+
+        /* ===== モーダル ===== */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 12px;
+        }
+        .modal-content {
+            background-color: #f0f0f0;
+            width: 1000px;
+            max-width: 100%;
+            max-height: 94%;
+            overflow-y: auto;
+            padding: clamp(16px, 4vw, 50px);
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            text-align: center;
+            -webkit-user-select: text;
+            user-select: text;
+        }
+        .modal-title {
+            font-size: clamp(18px, 3.5vw, 24px);
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #333;
+            border-bottom: 2px solid #0078d7;
+            padding-bottom: 10px;
+        }
+        .modal-text {
+            font-size: clamp(14px, 2.6vw, 18px);
+            font-weight: bold;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            margin-bottom: 30px;
+            text-align: left;
+            display: inline-block;
+            max-width: 100%;
+            word-break: break-word;
+        }
+        .modal-btn {
+            font-size: 16px;
+            font-weight: bold;
+            background-color: #0078d7;
+            color: white;
+            border: none;
+            padding: 15px 50px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            touch-action: manipulation;
+        }
+        .modal-btn:hover { background-color: #005a9e; }
+        .modal-btn:disabled { background-color: #cccccc; cursor: not-allowed; }
+
+        /* ===== APIキー入力画面 ===== */
+        #api-key-screen {
+            position: fixed;
+            inset: 0;
+            background: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 20px;
+            text-align: center;
+        }
+        #api-key-input {
+            width: 400px;
+            max-width: 100%;
+            padding: 12px;
+            font-size: 16px; /* 16px未満だとiOSで自動ズームされる */
+            -webkit-user-select: text;
+            user-select: text;
+        }
+        #api-key-btn {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        /* ===== スマホ用の仮想コントローラー ===== */
+        #touch-controls {
+            display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 500;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
+            pointer-events: none;
+            touch-action: none;
+        }
+        body.touch #touch-controls { display: flex; }
+        body.no-controls #touch-controls { display: none; }
+
+        #dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 68px);
+            grid-template-rows: repeat(3, 68px);
+            gap: 4px;
+            pointer-events: none;
+        }
+        #actions {
+            display: flex;
+            gap: 14px;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+        .vbtn {
+            pointer-events: auto;
+            touch-action: none;
+            border: 2px solid rgba(0,0,0,0.35);
+            background: rgba(255,255,255,0.85);
+            color: #333;
+            font-size: 26px;
+            font-weight: bold;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            padding: 0;
+        }
+        .vbtn.active { background: #0078d7; color: #fff; border-color: #005a9e; }
+        .vbtn.up    { grid-column: 2; grid-row: 1; }
+        .vbtn.left  { grid-column: 1; grid-row: 2; }
+        .vbtn.right { grid-column: 3; grid-row: 2; }
+        .vbtn.down  { grid-column: 2; grid-row: 3; }
+        .vbtn.action {
+            width: 92px;
+            height: 92px;
+            border-radius: 50%;
+            font-size: 18px;
+        }
+        .vbtn.action.sub { width: 64px; height: 64px; font-size: 14px; }
+
+        /* 横持ち（高さが小さい）ときは小さくして半透明でゲームに重ねる */
+        @media (orientation: landscape) and (max-height: 500px) {
+            #touch-controls { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); opacity: 0.7; }
+            #dpad { grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 3px; }
+            .vbtn { font-size: 22px; border-radius: 12px; }
+            .vbtn.action { width: 76px; height: 76px; font-size: 16px; }
+            .vbtn.action.sub { width: 52px; height: 52px; font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="api-key-screen">
+    <h2>Gemini APIキーの設定</h2>
+    <p>APIキーを入力してください。</p>
+
+    <input type="password" id="api-key-input" placeholder="Gemini APIキー">
+
+    <button id="api-key-btn">ゲーム開始</button>
+
+    <p id="api-key-error" style="color: red;"></p>
+</div>
+
+<div id="game-wrapper">
+    <div id="game-container">
+        <iframe id="game-frame" src="about:blank"></iframe>
+    </div>
+</div>
+<div id="rotate-hint">📱 横向きにすると大きな画面で遊べます</div>
+<div id="modal-area"></div>
+
+<!-- 仮想コントローラー（タッチ端末のみ表示） -->
+<div id="touch-controls">
+    <div id="dpad">
+        <button class="vbtn up"    data-key="ArrowUp">▲</button>
+        <button class="vbtn left"  data-key="ArrowLeft">◀</button>
+        <button class="vbtn right" data-key="ArrowRight">▶</button>
+        <button class="vbtn down"  data-key="ArrowDown">▼</button>
+    </div>
+    <div id="actions">
+        <button class="vbtn action sub" data-key="Enter">ENTER</button>
+        <button class="vbtn action" data-key="Space">SPACE</button>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // APIキー設定
+    // ==========================================
+    let API_KEY = "";
+
+    // ステージ設定
+    const STAGES = [
+        { id: 1, file: "game001.html", title: "STAGE 1", msg: "【第１ステージ】\n\n新しい冒険の始まりだ！ゴールを目指して頑張ろう！" },
+        { id: 2, file: "game002.html", title: "STAGE 2", msg: "【第２ステージ】\n\nインベーダー戦！スペースキー、方向キーを準備！" },
+        { id: 3, file: "game003.html", title: "STAGE 3", msg: "【第３ステージ】\n\nパックマン！方向キーを準備！" }
+    ];
+
+    let currentStageIndex = 0;
+
+    // ==========================================
+    // 画面サイズに合わせてゲーム画面を拡大縮小
+    // ==========================================
+    const GAME_W = 1200;
+    const GAME_H = 800;
+    const IS_TOUCH = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+    if (IS_TOUCH) document.body.classList.add("touch");
+
+    function fitGame() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const portrait = vh > vw;
+        document.body.classList.toggle("portrait", portrait);
+
+        // 縦持ち: 横幅いっぱい / 横持ち: 高さに収まる最大サイズ
+        let scale = portrait ? vw / GAME_W : Math.min(vw / GAME_W, vh / GAME_H);
+        scale = Math.min(scale, 1); // PCでは等倍まで
+
+        const wrapper   = document.getElementById("game-wrapper");
+        const container = document.getElementById("game-container");
+        wrapper.style.width  = (GAME_W * scale) + "px";
+        wrapper.style.height = (GAME_H * scale) + "px";
+        container.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener("resize", fitGame);
+    window.addEventListener("orientationchange", () => setTimeout(fitGame, 200));
+    fitGame();
+
+    // ==========================================
+    // 仮想キーボード（タッチ操作 → iframe内ゲームへキーイベント送信）
+    // ==========================================
+    const KEY_DEFS = {
+        ArrowUp:    { key: "ArrowUp",    code: "ArrowUp",    keyCode: 38 },
+        ArrowDown:  { key: "ArrowDown",  code: "ArrowDown",  keyCode: 40 },
+        ArrowLeft:  { key: "ArrowLeft",  code: "ArrowLeft",  keyCode: 37 },
+        ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+        Space:      { key: " ",          code: "Space",      keyCode: 32 },
+        Enter:      { key: "Enter",      code: "Enter",      keyCode: 13 }
+    };
+
+    let keyAccessWarned = false;
+
+    function dispatchKey(type, def, repeat) {
+        const frame = document.getElementById("game-frame");
+        let win, doc;
+        try {
+            win = frame.contentWindow;
+            doc = frame.contentDocument;
+            if (!win || !doc) return;
+        } catch (e) {
+            warnKeyAccess(e);
+            return;
+        }
+        try {
+            const ev = new win.KeyboardEvent(type, {
+                key: def.key,
+                code: def.code,
+                bubbles: true,
+                cancelable: true,
+                repeat: !!repeat
+            });
+            // keyCode / which は初期化引数で指定できないブラウザがあるため上書き
+            Object.defineProperty(ev, "keyCode", { get: () => def.keyCode });
+            Object.defineProperty(ev, "which",   { get: () => def.keyCode });
+            (doc.body || doc).dispatchEvent(ev);
+        } catch (e) {
+            warnKeyAccess(e);
+        }
+    }
+
+    function warnKeyAccess(e) {
+        if (keyAccessWarned) return;
+        keyAccessWarned = true;
+        console.warn("ゲーム画面へキー送信できません。file:// で開いている場合は、Webサーバー経由（http/https）で開いてください。", e);
+    }
+
+    // 押している間は、PCのキーリピートと同じように連続送信する
+    const pressed = new Map(); // button -> { timer, interval }
+
+    function pressKey(btn) {
+        const def = KEY_DEFS[btn.dataset.key];
+        if (!def || pressed.has(btn)) return;
+        btn.classList.add("active");
+        dispatchKey("keydown", def, false);
+        const state = { timer: null, interval: null };
+        state.timer = setTimeout(() => {
+            state.interval = setInterval(() => dispatchKey("keydown", def, true), 50);
+        }, 300);
+        pressed.set(btn, state);
+        if (navigator.vibrate) navigator.vibrate(8);
+    }
+
+    function releaseKey(btn) {
+        const def = KEY_DEFS[btn.dataset.key];
+        const state = pressed.get(btn);
+        if (!state) return;
+        clearTimeout(state.timer);
+        clearInterval(state.interval);
+        pressed.delete(btn);
+        btn.classList.remove("active");
+        dispatchKey("keyup", def, false);
+    }
+
+    function releaseAllKeys() {
+        Array.from(pressed.keys()).forEach(releaseKey);
+    }
+
+    document.querySelectorAll(".vbtn").forEach((btn) => {
+        btn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+            pressKey(btn);
+        });
+        ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => {
+            btn.addEventListener(name, (e) => {
+                e.preventDefault();
+                releaseKey(btn);
+            });
+        });
+        btn.addEventListener("contextmenu", (e) => e.preventDefault());
+    });
+    window.addEventListener("blur", releaseAllKeys);
+
+    // 画面の長押し・ダブルタップによるズームを抑止
+    document.addEventListener("contextmenu", (e) => {
+        if (e.target.closest(".vbtn")) e.preventDefault();
+    });
+    let lastTouchEnd = 0;
+    document.addEventListener("touchend", (e) => {
+        const now = Date.now();
+        if (now - lastTouchEnd < 300 && !e.target.closest("input, button")) e.preventDefault();
+        lastTouchEnd = now;
+    }, { passive: false });
+
+    // ==========================================
+    // スコア管理（LocalStorage）
+    // ==========================================
+    const ScoreManager = {
+        get: () => localStorage.getItem("game_score") || "0",
+        set: (value) => localStorage.setItem("game_score", value)
+    };
+
+    // ==========================================
+    // 今日の日付を取得するユーティリティ
+    // ==========================================
+    function getTodayString() {
+        const now = new Date();
+        const year  = now.getFullYear();
+        const month = now.getMonth() + 1;
+        const day   = now.getDate();
+        const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+        const week  = weekdays[now.getDay()];
+        return `${year}年${month}月${day}日（${week}曜日）`;
+    }
+
+    // ==========================================
+    // スコアに応じたコメント
+    // ==========================================
+    function getScoreComment(score) {
+        const n = parseInt(score, 10);
+        if (n < 150) return "プレイヤーのスコアがまだ低めなことを、ユーモアを交えて優しく励ましてください。";
+        if (n < 180) return "プレイヤーのスコアがなかなか良いことを、テンション高めに褒めてください。";
+        if (n < 220) return "プレイヤーのスコアがかなり上手いことを、驚きとともに称えてください。";
+        return "プレイヤーのスコアが超一流レベルであることを、大げさなくらい大絶賛してください。";
+    }
+
+    // ==========================================
+    // ランダム話題テンプレート（日付を埋め込む）
+    // ==========================================
+    function getRandomTopic(today) {
+        const topics = [
+            `今日は${today}です。日本の最新ニュースを一つ、面白おかしく250字以内で紹介してください。`,
+            `今日は${today}です。埼玉県の今日の天気を、天気予報キャスター風に250字以内で伝えてください。`,
+            `今日は${today}です。最近話題のテクノロジーを、初心者にもわかるように面白く250字以内で紹介してください。`,
+            `へぇ〜と思える面白い雑学を一つ、250字以内でテンポよく教えてください。`,
+            `今日は${today}です。最近のゲーム業界のニュースを、ゲーマー目線で250字以内に面白くまとめてください。`
+        ];
+        return topics[Math.floor(Math.random() * topics.length)];
+    }
+
+    // ==========================================
+    // AI実況（Gemini API 呼び出し）
+    // ==========================================
+    async function fetchAIBriefing(score) {
+        const today   = getTodayString();
+        const comment = getScoreComment(score);
+        const topic   = getRandomTopic(today);
+        const closing = "最後に『それでは次のステージを開始します！』と一言締めくくってください。";
+
+        const prompt =
+            `あなたはゲーム実況が得意な陽気なナビゲーターです。\n` +
+            `プレイヤーのスコアは ${score} 点です。\n\n` +
+            `【スコアへのコメント】\n${comment}\n\n` +
+            `【今日のトピック】\n${topic}\n\n` +
+            `【締め】\n${closing}\n\n` +
+            `全体を自然でテンポよく、面白い語り口でまとめてください。`;
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`;
+
+        try {
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            });
+            const data = await response.json();
+            return data.candidates[0].content.parts[0].text;
+        } catch (e) {
+            return `通信エラーのため、予備情報で進行します。\n(エラー内容: ${e})`;
+        }
+    }
+
+    // ==========================================
+    // UI制御（ポップアップ表示）
+    // ==========================================
+    function showSimplePopup(title, message, callback) {
+        releaseAllKeys();
+        const modalArea = document.getElementById("modal-area");
+        modalArea.innerHTML = `
+            <div class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-title">${title}</div>
+                    <div class="modal-text" style="text-align:center;">${message}</div>
+                    <div><button class="modal-btn" id="modal-ok-btn">OK</button></div>
+                </div>
+            </div>
+        `;
+        document.getElementById("modal-ok-btn").onclick = () => {
+            modalArea.innerHTML = "";
+            if (callback) callback();
+        };
+    }
+
+    async function showAITransitionPopup(score, callback) {
+        releaseAllKeys();
+        const modalArea = document.getElementById("modal-area");
+        modalArea.innerHTML = `
+            <div class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-title">AI実況ナビゲーター</div>
+                    <div class="modal-text" id="ai-text">【 ステージ終了 】\n\n現在のスコア： ${score} 点\n\nAIナビゲーターが情報取得中...</div>
+                    <div><button class="modal-btn" id="ai-ok-btn" disabled>準備中...</button></div>
+                </div>
+            </div>
+        `;
+
+        const aiMsg = await fetchAIBriefing(score);
+        document.getElementById("ai-text").innerText = aiMsg;
+        const btn = document.getElementById("ai-ok-btn");
+        btn.innerText = "ＯＫ！　次へ進む";
+        btn.disabled = false;
+        btn.onclick = () => {
+            modalArea.innerHTML = "";
+            if (callback) callback();
+        };
+    }
+
+    // ==========================================
+    // メインゲーム進行フロー
+    // ==========================================
+    function proceedWorkflow() {
+        if (currentStageIndex < STAGES.length) {
+            const stage = STAGES[currentStageIndex];
+            showSimplePopup(stage.title, stage.msg, () => {
+                document.getElementById("game-frame").src = stage.file;
+            });
+        } else {
+            showSimplePopup(
+                "ALL CLEAR!",
+                `お疲れ様！！\nゲーム終了です！\n\n最終スコア: ${ScoreManager.get()} 点`,
+                () => { document.getElementById("game-frame").src = "about:blank"; }
+            );
+        }
+    }
+
+    window.onStageClear = function() {
+        let rawScore = localStorage.getItem("gameScore") || localStorage.getItem("game_score") || "0";
+        localStorage.setItem("game_score", rawScore);
+        const score = parseInt(rawScore, 10);
+
+        if (currentStageIndex < STAGES.length - 1) {
+            showAITransitionPopup(score, () => {
+                currentStageIndex++;
+                proceedWorkflow();
+            });
+        } else {
+            currentStageIndex++;
+            proceedWorkflow();
+        }
+    };
+
+    window.addEventListener("message", (event) => {
+        if (event.data === "stageClear" || (event.data && event.data.type === "stageClear")) {
+            window.onStageClear();
+        }
+    });
+
+    // 初期実行
+    // APIキー入力ボタンの設定
+    document.getElementById("api-key-btn").onclick = () => {
+        const input = document.getElementById("api-key-input").value.trim();
+
+        if (input === "") {
+            document.getElementById("api-key-error").innerText =
+                "APIキーを入力してください。";
+            return;
+        }
+
+        API_KEY = input;
+
+        document.getElementById("api-key-screen").style.display = "none";
+
+        localStorage.setItem("gameScore", "0");
+        localStorage.setItem("game_score", "0");
+
+        proceedWorkflow();
+    };
+</script>
+</body>
+</html>

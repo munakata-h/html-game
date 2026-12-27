@@ -605,6 +605,66 @@
         }
     }
 
+    function limitCharacters(text, maxLength) {
+        const characters = Array.from(text.trim());
+        if (characters.length <= maxLength) return characters.join("");
+        return characters.slice(0, maxLength - 1).join("") + "…";
+    }
+
+    async function fetchFinalCommentary(score) {
+        const today = getTodayString();
+        const prompt =
+            `今日は${today}です。ゲームの最終スコアは${score}点です。\n` +
+            `このスコアを占いの材料にしたような、今日の運勢を日本語で作ってください。` +
+            `実際の予言ではなく、ゲームの結果にちなんだ楽しい占いにしてください。\n` +
+            `あわせて、最終スコアを踏まえたゲーム全体の総評と次回への励ましを短く作ってください。` +
+            `運勢とは内容を重複させないでください。\n` +
+            `fortuneは300文字以内、postGameCommentは180文字以内にしてください。` +
+            `指定したJSON形式のみを返してください。`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`;
+        const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            fortune: { type: "STRING" },
+                            postGameComment: { type: "STRING" }
+                        },
+                        required: ["fortune", "postGameComment"]
+                    }
+                }
+            })
+        });
+        if (!response.ok) {
+            throw new Error(`Gemini APIエラー（HTTP ${response.status}）`);
+        }
+
+        const data = await response.json();
+        const jsonText = data.candidates?.[0]?.content?.parts
+            ?.find((part) => typeof part.text === "string")?.text;
+        if (!jsonText) throw new Error("AIから有効な実況内容を取得できませんでした。");
+
+        let commentary;
+        try {
+            commentary = JSON.parse(jsonText);
+        } catch (error) {
+            throw new Error("AIの実況内容を読み取れませんでした。");
+        }
+        if (typeof commentary.fortune !== "string" || typeof commentary.postGameComment !== "string") {
+            throw new Error("AIの実況内容の形式が正しくありません。");
+        }
+
+        return {
+            fortune: limitCharacters(commentary.fortune, 300),
+            postGameComment: limitCharacters(commentary.postGameComment, 180)
+        };
+    }
+
     // ==========================================
     // UI制御（ポップアップ表示）
     // ==========================================
@@ -650,6 +710,44 @@
         };
     }
 
+    async function showFinalCommentaryPopup(score, callback) {
+        releaseAllKeys();
+        const modalArea = document.getElementById("modal-area");
+        modalArea.innerHTML = `
+            <div class="modal-overlay">
+                <div class="modal-content">
+                    <div class="modal-title">ALL CLEAR! AI実況ナビゲーター</div>
+                    <div class="modal-text" id="final-ai-text"></div>
+                    <div><button class="modal-btn" id="final-ai-ok-btn" disabled>実況を作成中...</button></div>
+                </div>
+            </div>
+        `;
+
+        const finalText = document.getElementById("final-ai-text");
+        const button = document.getElementById("final-ai-ok-btn");
+        const opening = `お疲れ様！！\nゲーム終了です！\n\n最終スコア: ${score} 点`;
+
+        finalText.innerText = `${opening}\n\n今日の運勢とゲームの締めコメントを作成しています...`;
+        try {
+            const commentary = await fetchFinalCommentary(score);
+            finalText.innerText =
+                `${opening}\n\n【ゲーム終了後のひとこと】\n${commentary.postGameComment}` +
+                `\n\n【今日の運勢】\n${commentary.fortune}`;
+        } catch (error) {
+            console.error("ゲーム終了後のAI実況を取得できませんでした。", error);
+            const detail = error instanceof Error ? error.message : String(error);
+            finalText.innerText =
+                `${opening}\n\nAI実況を取得できませんでした。\n${detail}`;
+        }
+
+        button.innerText = "OK";
+        button.disabled = false;
+        button.onclick = () => {
+            modalArea.innerHTML = "";
+            if (callback) callback();
+        };
+    }
+
     // ==========================================
     // メインゲーム進行フロー
     // ==========================================
@@ -666,11 +764,9 @@
                 loadStage(stage);
             });
         } else {
-            showSimplePopup(
-                "ALL CLEAR!",
-                `お疲れ様！！\nゲーム終了です！\n\n最終スコア: ${ScoreManager.get()} 点`,
-                () => { document.getElementById("game-frame").src = "about:blank"; }
-            );
+            showFinalCommentaryPopup(ScoreManager.get(), () => {
+                document.getElementById("game-frame").src = "about:blank";
+            });
         }
     }
 

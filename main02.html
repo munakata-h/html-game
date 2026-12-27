@@ -339,18 +339,44 @@
 
     const fullscreenButton = document.getElementById("fullscreen-btn");
     const fullscreenStatus = document.getElementById("fullscreen-status");
+    let fullscreenStatusTimer;
 
     function getFullscreenElement() {
         return document.fullscreenElement || document.webkitFullscreenElement;
+    }
+
+    function hideFullscreenStatus() {
+        clearTimeout(fullscreenStatusTimer);
+        fullscreenStatus.style.display = "none";
+        fullscreenStatus.textContent = "";
+    }
+
+    function showFullscreenStatus(message) {
+        clearTimeout(fullscreenStatusTimer);
+        fullscreenStatus.textContent = message;
+        fullscreenStatus.style.display = "block";
+        fullscreenStatusTimer = setTimeout(hideFullscreenStatus, 5000);
     }
 
     function updateFullscreenButton() {
         const isFullscreen = !!getFullscreenElement();
         fullscreenButton.textContent = isFullscreen ? "全画面を終了" : "全画面表示";
         fullscreenButton.setAttribute("aria-pressed", String(isFullscreen));
-        fullscreenStatus.style.display = "none";
-        fullscreenStatus.textContent = "";
+        hideFullscreenStatus();
     }
+
+    document.addEventListener("pointerdown", (event) => {
+        if (!fullscreenButton.contains(event.target)) hideFullscreenStatus();
+    }, true);
+    document.addEventListener("keydown", hideFullscreenStatus, true);
+
+    const gameFrame = document.getElementById("game-frame");
+    gameFrame.addEventListener("load", () => {
+        const frameDocument = gameFrame.contentDocument;
+        if (!frameDocument) return;
+        frameDocument.addEventListener("pointerdown", hideFullscreenStatus, true);
+        frameDocument.addEventListener("keydown", hideFullscreenStatus, true);
+    });
 
     fullscreenButton.addEventListener("click", async () => {
         const fullscreenElement = getFullscreenElement();
@@ -358,16 +384,14 @@
 
         if (fullscreenElement) {
             if (!exitFullscreen) {
-                fullscreenStatus.textContent = "このブラウザーでは全画面表示を終了できません。";
-                fullscreenStatus.style.display = "block";
+                showFullscreenStatus("このブラウザーでは全画面表示を終了できません。");
                 return;
             }
             try {
                 await exitFullscreen.call(document);
             } catch (error) {
                 console.error("全画面表示を終了できませんでした。", error);
-                fullscreenStatus.textContent = "全画面表示を終了できませんでした。";
-                fullscreenStatus.style.display = "block";
+                showFullscreenStatus("全画面表示を終了できませんでした。");
             }
             return;
         }
@@ -381,10 +405,9 @@
         if (!requestFullscreen) {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
                 || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-            fullscreenStatus.textContent = isIOS
-                ? "Safariではこのボタンから全画面化できません。共有メニューから「ホーム画面に追加」し、ホーム画面のアイコンから開いてください。"
-                : "このブラウザーは全画面表示に対応していません。全画面表示に対応したブラウザーでお試しください。";
-            fullscreenStatus.style.display = "block";
+            showFullscreenStatus(isIOS
+                ? "iPhone/iPadではChromeを含むブラウザーから、このボタンで全画面化できない場合があります。Safariの共有メニューから「ホーム画面に追加」し、ホーム画面のアイコンから開いてください。"
+                : "このブラウザーは全画面表示に対応していません。全画面表示に対応したブラウザーでお試しください。");
             return;
         }
 
@@ -392,8 +415,7 @@
             await requestFullscreen({ navigationUI: "hide" });
         } catch (error) {
             console.error("全画面表示を開始できませんでした。", error);
-            fullscreenStatus.textContent = "全画面表示を開始できませんでした。ブラウザーの設定をご確認ください。";
-            fullscreenStatus.style.display = "block";
+            showFullscreenStatus("全画面表示を開始できませんでした。ブラウザーの設定をご確認ください。");
         }
     });
     document.addEventListener("fullscreenchange", updateFullscreenButton);

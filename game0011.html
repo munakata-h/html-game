@@ -78,6 +78,20 @@ const img3=new Image();img3.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA
 
 const player={x:50,y:620,w:45,h:60,velY:0,onGround:false,facingRight:true,animeCount:0,lastPlatformY:680};
 const keys={};
+// main02.html's touch controller sends keyboard events to the embedded game.
+const handledKeys=new Set(['Enter','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+document.addEventListener('keydown',event=>{
+  if(handledKeys.has(event.code))event.preventDefault();
+  keys[event.code]=true;
+  if(event.code==='Enter'&&!event.repeat){
+    const overlay=document.getElementById('overlay');
+    if(overlay.style.display!=='none'){
+      const button=overlay.querySelector('button');
+      if(button)button.click();
+    }
+  }
+});
+document.addEventListener('keyup',event=>{keys[event.code]=false;});
 let score=100,startTime=null,gameRunning=false,gameResult=null;
 let comboCount=0; // 連続上昇カウント（倍率計算用）
 let gainedText='',gainedAt=0; // 獲得ポイント表示用（独立変数）

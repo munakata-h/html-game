@@ -384,10 +384,10 @@ function endGame(result){
     ov.innerHTML=`<h1 style="color:${clr}">${msg}</h1><p style="font-size:14px;color:#fff;">SCORE: ${score}</p><button id="startBtn">▶ もう一度</button>`;
     ov.style.display='flex';
 
-    // ★ブラウザのセキュリティブロックを完全に回避して親画面へ合図を送る特別な処理に書き換えます
     if (result === 'CLEAR') {
-      window.dispatchEvent(new MessageEvent('message', { data: 'stageClear' }));
       window.parent.postMessage({ type: 'stageClear' }, '*');
+    } else {
+      window.parent.postMessage({ type: 'stageEnd', result }, '*');
     }
 
     document.getElementById('startBtn').addEventListener('click', startGame);

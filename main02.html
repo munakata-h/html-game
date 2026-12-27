@@ -685,9 +685,21 @@
     };
 
     window.addEventListener("message", (event) => {
+        if (event.source !== gameFrame.contentWindow) return;
         if (event.data === "stageClear" || (event.data && event.data.type === "stageClear")) {
             window.onStageClear();
+            return;
         }
+        if (!event.data || event.data.type !== "stageEnd" || currentStageIndex !== STAGES.length - 1) return;
+
+        const resultMessage = {
+            OVER: "ゲームオーバー",
+            TIME_UP: "タイムアップ"
+        }[event.data.result];
+        if (!resultMessage) return;
+
+        const score = localStorage.getItem("gameScore") || ScoreManager.get();
+        showSimplePopup("STAGE 3 終了", `${resultMessage}\n\nスコア: ${score} 点`);
     });
 
     // 初期実行

@@ -653,11 +653,17 @@
     // ==========================================
     // メインゲーム進行フロー
     // ==========================================
+    function loadStage(stage) {
+        const score = ScoreManager.get();
+        localStorage.setItem("gameScore", score);
+        gameFrame.src = stage.file;
+    }
+
     function proceedWorkflow() {
         if (currentStageIndex < STAGES.length) {
             const stage = STAGES[currentStageIndex];
             showSimplePopup(stage.title, stage.msg, () => {
-                document.getElementById("game-frame").src = stage.file;
+                loadStage(stage);
             });
         } else {
             showSimplePopup(
@@ -669,8 +675,9 @@
     }
 
     window.onStageClear = function() {
-        let rawScore = localStorage.getItem("gameScore") || localStorage.getItem("game_score") || "0";
-        localStorage.setItem("game_score", rawScore);
+        const rawScore = localStorage.getItem("gameScore") || localStorage.getItem("game_score") || "0";
+        localStorage.setItem("gameScore", rawScore);
+        ScoreManager.set(rawScore);
         const score = parseInt(rawScore, 10);
 
         if (currentStageIndex < STAGES.length - 1) {

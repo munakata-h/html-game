@@ -67,10 +67,31 @@
     align-items: center;
     width: 100%;
     max-width: 800px;
+    gap: 12px;
     padding: 8px 16px;
-    font-size: 10px;
+    font-size: 18px;
     color: var(--yellow);
     text-shadow: 0 0 8px var(--yellow);
+  }
+
+  #ui > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  #score-display {
+    display: inline-block;
+    min-width: 3ch;
+    padding: 8px 10px;
+    border: 2px solid var(--yellow);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.75);
+    color: var(--white);
+    font-size: 32px;
+    line-height: 1;
+    text-align: right;
   }
 
   #canvas-wrap {
@@ -493,6 +514,7 @@ function update() {
       score = Math.max(0, score - 50);
       enemyBullets.splice(i, 1);
       lives--;
+      updateUI();
       if (lives <= 0) endGame(false);
     }
   });
@@ -505,6 +527,7 @@ function update() {
         if (e.hp <= 0) {
           enemies.splice(ei, 1);
           score += 2;
+          updateUI();
         }
       }
     });

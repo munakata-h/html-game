@@ -8,7 +8,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 *{margin:0;padding:0;box-sizing:border-box;}
 body{background:#0a0a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Press Start 2P',monospace;color:#fff;overflow:hidden;}
-#ui{width:800px;display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-size:11px;color:#ffd700;text-shadow:0 0 8px #ffd700;}
+#ui{width:min(800px,100vw);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;font-size:18px;color:#ffd700;text-shadow:0 0 8px #ffd700;}
+#ui>span:first-child{display:flex;align-items:center;gap:8px;white-space:nowrap;}
+#score-display{display:inline-block;min-width:3ch;padding:8px 10px;border:2px solid #ffd700;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;font-size:32px;line-height:1;text-align:right;}
 #canvas-wrap{position:relative;border:2px solid #0000ff;box-shadow:0 0 24px rgba(0,0,255,0.5);}
 canvas{display:block;}
 #controls{margin-top:8px;font-size:9px;color:#446;text-align:center;}
@@ -73,7 +75,7 @@ const img3=new Image(); img3.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA
 
 // ゲーム状態
 let walls=[], foods=[], player={}, enemies=[];
-let score=0, startTime=null, gameRunning=false, gameResult=null;
+let score=parseInt(localStorage.getItem('gameScore')||'0'), startTime=null, gameRunning=false, gameResult=null;
 let lastScoreSec=0, animeCount=0;
 
 const keys={};
@@ -180,6 +182,7 @@ function updatePlayer(){
   foods.forEach(f=>{
     if(!f.eaten && Math.hypot(player.x-f.x,player.y-f.y)<16){
       f.eaten=true; score+=1;
+      updateUI();
     }
   });
 }
@@ -307,7 +310,7 @@ function update(elapsed){
 
   // 毎秒スコア-1
   const sec=Math.floor(elapsed);
-  if(sec>lastScoreSec){ score=Math.max(0,score-1); lastScoreSec=sec; }
+  if(sec>lastScoreSec){ score=Math.max(0,score-1); lastScoreSec=sec; updateUI(timeLeft); }
 
   // 敵との衝突（hitbox小さめ）
   for(const e of enemies){
@@ -344,7 +347,7 @@ function draw(elapsed){
   ctx.beginPath();ctx.moveTo(0,MAZE_H);ctx.lineTo(SW,MAZE_H);ctx.stroke();
 
   ctx.fillStyle='#ffd700';
-  ctx.font='16px "Press Start 2P",monospace';
+  ctx.font='24px "Press Start 2P",monospace';
   ctx.textAlign='left';
   ctx.fillText('SCORE: '+score,30,MAZE_H+40);
   ctx.textAlign='right';
